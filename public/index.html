@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Night-Shift Handover — Morning Manager View</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div>
+          <h1>Night-Shift Handover</h1>
+          <p class="subtitle">Action-first 07:00 morning briefing with grounded source evidence</p>
+        </div>
+        <div id="hotel-badge" class="hotel-badge">Loading sample hotel...</div>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="controls-card" aria-label="Handover controls">
+        <div class="controls-row">
+          <div class="preset-group">
+            <span class="label">Morning Date:</span>
+            <button type="button" class="btn btn-preset" data-date="2026-05-29">
+              Fri 29 May 2026
+            </button>
+            <button type="button" class="btn btn-preset" data-date="2026-05-30">
+              Sat 30 May 2026
+            </button>
+            <label class="date-input-wrap">
+              <span class="sr-only">Custom morning date</span>
+              <input type="date" id="morning-date-input" value="2026-05-30" />
+            </label>
+          </div>
+          <div class="action-group">
+            <button type="button" id="generate-btn" class="btn btn-primary">
+              Generate Handover
+            </button>
+          </div>
+        </div>
+
+        <details class="custom-input-details">
+          <summary>Inspect or edit input payload (hotel, events JSON, prose log)</summary>
+          <div class="custom-input-grid">
+            <div class="field">
+              <label for="hotel-json">Hotel JSON</label>
+              <textarea id="hotel-json" rows="4" spellcheck="false"></textarea>
+            </div>
+            <div class="field">
+              <label for="prose-text">Prose Night Log (Markdown / Free Text)</label>
+              <textarea id="prose-text" rows="8" spellcheck="false"></textarea>
+            </div>
+            <div class="field field-full">
+              <label for="events-json">Structured Events JSON (Array)</label>
+              <textarea id="events-json" rows="8" spellcheck="false"></textarea>
+            </div>
+          </div>
+          <div class="custom-input-actions">
+            <button type="button" id="reset-sample-btn" class="btn btn-secondary">
+              Reset to Sample Data
+            </button>
+            <button type="button" id="empty-feed-btn" class="btn btn-secondary">
+              Test Empty Feed
+            </button>
+          </div>
+        </details>
+      </section>
+
+      <section id="status-banner" class="status-banner hidden" role="status" aria-live="polite"></section>
+
+      <section id="error-banner" class="error-banner hidden" role="alert">
+        <div class="error-content">
+          <strong>Request Failed</strong>
+          <p id="error-message"></p>
+        </div>
+        <button type="button" id="retry-btn" class="btn btn-danger">Retry</button>
+      </section>
+
+      <section id="summary-bar" class="summary-bar hidden" aria-label="Handover summary"></section>
+
+      <section id="warnings-section" class="warnings-card hidden" aria-label="Data warnings">
+        <h2>Warnings &amp; Data Flags</h2>
+        <ul id="warnings-list"></ul>
+      </section>
+
+      <div id="workspace-grid" class="workspace-grid hidden">
+        <section id="items-column" class="items-column" aria-label="Handover items"></section>
+
+        <aside id="evidence-panel" class="evidence-panel" aria-label="Source evidence inspector">
+          <div class="evidence-header">
+            <h2>Source Evidence</h2>
+            <span id="evidence-subtitle" class="muted">Select any handover item to inspect verbatim sources.</span>
+          </div>
+          <div id="evidence-body" class="evidence-body">
+            <p class="empty-hint">Click an item on the left to inspect the exact log entries backing it.</p>
+          </div>
+        </aside>
+      </div>
+    </main>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>
