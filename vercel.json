@@ -23,6 +23,7 @@
     }
   ],
   "rewrites": [
+    { "source": "/", "destination": "/index.html" },
     { "source": "/health", "destination": "/api/server.mjs" },
     { "source": "/handover", "destination": "/api/server.mjs" },
     { "source": "/api/(.*)", "destination": "/api/server.mjs" }
