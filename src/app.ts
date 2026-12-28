@@ -1,11 +1,15 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { GeminiHandoverClient } from './gemini.js';
 import { generateHandoverReport, HandoverGenerationError } from './handover.js';
 import { logStructured } from './logger.js';
 import type { HandoverModelClient } from './types.js';
 import { validateHandoverRequest } from './validation.js';
+
+const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const PROJECT_ROOT = path.resolve(CURRENT_DIR, '..');
 
 export interface CreateAppOptions {
   modelClient?: HandoverModelClient;
@@ -16,8 +20,8 @@ export interface CreateAppOptions {
 export function createApp(options: CreateAppOptions = {}): express.Express {
   const app = express();
   const modelClient = options.modelClient ?? new GeminiHandoverClient();
-  const publicDir = options.publicDir ?? path.resolve(process.cwd(), 'public');
-  const dataDir = options.dataDir ?? path.resolve(process.cwd(), 'data');
+  const publicDir = options.publicDir ?? path.join(PROJECT_ROOT, 'public');
+  const dataDir = options.dataDir ?? path.join(PROJECT_ROOT, 'data');
 
   app.disable('x-powered-by');
 
