@@ -120,16 +120,36 @@ export class GeminiHandoverClient implements HandoverModelClient {
 
     const userPrompt = buildUserPrompt(input);
 
-    const response = await ai.models.generateContent({
-      model: this.model,
-      contents: userPrompt,
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
-        temperature: 0,
-        responseMimeType: 'application/json',
-        responseSchema: GEMINI_RESPONSE_SCHEMA,
-      },
-    });
+    let response;
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        response = await ai.models.generateContent({
+          model: this.model,
+          contents: userPrompt,
+          config: {
+            systemInstruction: SYSTEM_INSTRUCTION,
+            temperature: 0,
+            responseMimeType: 'application/json',
+            responseSchema: GEMINI_RESPONSE_SCHEMA,
+          },
+        });
+        break;
+      } catch (err) {
+        lastError = err;
+        const msg = err instanceof Error ? err.message : String(err);
+        const isTransient = /\b(429|500|502|503|504|overloaded|unavailable|rate|timeout)\b/i.test(msg);
+        if (attempt === 0 && isTransient) {
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    if (!response) {
+      throw lastError instanceof Error ? lastError : new Error(String(lastError));
+    }
 
     const rawText = response.text;
     if (!rawText || !rawText.trim()) {
