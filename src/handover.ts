@@ -87,7 +87,9 @@ export async function generateHandoverReport(
 
   // Build authoritative server-side source catalog (100% verbatim from input).
   const sourceCatalog = new Map<string, SourceEntry>();
+  const eventShiftBucket = new Map<string, 'current_shift' | 'prior_history'>();
   for (const evt of cutoffResult.included) {
+    eventShiftBucket.set(evt.id, evt.shiftBucket);
     sourceCatalog.set(evt.id, {
       kind: 'event',
       text: evt.description,
@@ -183,10 +185,27 @@ export async function generateHandoverReport(
       }
     }
 
+    // Deterministic state guard: if an item is marked `newly_resolved` and cites
+    // structured events with at least one resolved event, yet NONE of its cited events
+    // belong to `current_shift`, downgrade it to `resolved_earlier`.
+    let normalizedState: HandoverItemState = item.state;
+    if (normalizedState === 'newly_resolved') {
+      const citedEvents = uniqueValidRefs
+        .map((ref) => ({ ref, bucket: eventShiftBucket.get(ref), entry: sourceCatalog.get(ref) }))
+        .filter((e) => e.bucket !== undefined);
+      const hasCurrentShiftEvent = citedEvents.some((e) => e.bucket === 'current_shift');
+      const hasPriorResolvedEvent = citedEvents.some(
+        (e) => e.bucket === 'prior_history' && e.entry?.status === 'resolved',
+      );
+      if (citedEvents.length > 0 && !hasCurrentShiftEvent && hasPriorResolvedEvent) {
+        normalizedState = 'resolved_earlier';
+      }
+    }
+
     groundedItems.push({
       text: item.text,
       priority: item.priority,
-      state: item.state,
+      state: normalizedState,
       refs: uniqueValidRefs,
     });
   }
