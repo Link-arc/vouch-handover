@@ -1,16 +1,30 @@
 {
   "version": 2,
   "buildCommand": "npm run build",
+  "outputDirectory": "public",
   "functions": {
     "api/index.mjs": {
-      "includeFiles": "{dist,data,public}/**",
+      "includeFiles": "{dist,data}/**",
       "maxDuration": 60
     }
   },
-  "rewrites": [
+  "headers": [
     {
       "source": "/(.*)",
-      "destination": "/api/index.mjs"
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+        }
+      ]
     }
+  ],
+  "rewrites": [
+    { "source": "/health", "destination": "/api/index.mjs" },
+    { "source": "/handover", "destination": "/api/index.mjs" },
+    { "source": "/api/(.*)", "destination": "/api/index.mjs" }
   ]
 }
