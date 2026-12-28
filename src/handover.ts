@@ -216,6 +216,42 @@ export async function generateHandoverReport(
     );
   }
 
+  // Deterministic recall guard: ensure no unresolved/pending structured event is
+  // silently dropped across nights by the LLM.
+  const coveredRefs = new Set<string>();
+  for (const item of groundedItems) {
+    for (const ref of item.refs) {
+      coveredRefs.add(ref);
+    }
+  }
+
+  let recoveredMissingOpenEvents = 0;
+  for (const evt of cutoffResult.included) {
+    const status = (evt.status ?? '').trim().toLowerCase();
+    const isOpenStatus = status === 'unresolved' || status === 'pending';
+    if (!isOpenStatus || coveredRefs.has(evt.id)) continue;
+
+    const entry = sourceCatalog.get(evt.id);
+    if (!entry) continue;
+
+    const prefixParts: string[] = [];
+    if (evt.room) prefixParts.push(`Room ${evt.room}`);
+    if (evt.guest) prefixParts.push(evt.guest);
+    const prefix = prefixParts.length > 0 ? `${prefixParts.join(' — ')}: ` : '';
+    const suffix =
+      evt.shiftBucket === 'prior_history' ? ' (Carried over; no subsequent resolution logged.)' : '';
+
+    groundedItems.push({
+      text: `${prefix}${evt.description}${suffix}`,
+      priority: 'pending',
+      state: evt.shiftBucket === 'current_shift' ? 'new_tonight' : 'still_open',
+      refs: [evt.id],
+    });
+    referencedSources[evt.id] = entry;
+    coveredRefs.add(evt.id);
+    recoveredMissingOpenEvents += 1;
+  }
+
   // Deterministic action-first ordering: act -> pending -> fyi, then state priority.
   groundedItems.sort((a, b) => {
     const pDiff = PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority];
@@ -226,12 +262,15 @@ export async function generateHandoverReport(
   const dedupedWarnings = deduplicateWarnings(warnings);
 
   logStructured({
-    level: droppedUngroundedItems > 0 || strippedInvalidRefs > 0 ? 'warn' : 'info',
+    level:
+      droppedUngroundedItems > 0 || strippedInvalidRefs > 0 || recoveredMissingOpenEvents > 0
+        ? 'warn'
+        : 'info',
     event: 'handover_generated',
     hotel: hotelLabel,
     morningDate,
     reason:
-      droppedUngroundedItems > 0 || strippedInvalidRefs > 0
+      droppedUngroundedItems > 0 || strippedInvalidRefs > 0 || recoveredMissingOpenEvents > 0
         ? 'handover_generated_with_grounding_corrections'
         : 'handover_generated_ok',
     details: {
@@ -244,6 +283,7 @@ export async function generateHandoverReport(
       warningsCount: dedupedWarnings.length,
       droppedUngroundedItems,
       strippedInvalidRefs,
+      recoveredMissingOpenEvents,
     },
   });
 

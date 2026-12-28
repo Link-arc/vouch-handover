@@ -77,7 +77,9 @@ GROUNDING & ANTI-HALLUCINATION RULES:
 4. When entries conflict or have incomplete details (missing room/guest, unverified assumptions that an issue "sorted itself out", missing photos/manager approval for charges, unresolved prior-shift items with no resolution record), DO NOT paper over them — flag every one clearly in "warnings".
 5. Understand logs in any language (English, Chinese/Mandarin, etc.) and produce clear, concise English operational items.
 
-RECONCILIATION & STATE RULES:
+RECONCILIATION, RECALL & STATE RULES:
+- MANDATORY RECALL: Every structured event with status "unresolved" or "pending" (from either "current_shift" or "prior_history") AND every unresolved operational issue in proseExcerpts (e.g. locked safe, uncollected deposit, occupancy mismatch, maintenance) MUST be represented in "items" unless explicitly resolved in a later entry.
+- WARNINGS NEVER REPLACE ITEMS: Flagging an issue in "warnings" (for ambiguous relative dates, missing room/guest, or contradictions) NEVER replaces putting that issue in "items". Morning managers work off "items" first.
 - Track threads across nights: merge all events and prose excerpts about the same room/guest/issue into ONE consolidated handover item citing ALL relevant source IDs in "refs". Do not repeat the same issue as separate items.
 - Classify "state" strictly using each event's "shiftBucket" ("current_shift" vs "prior_history") and prose "sectionContext":
   - "still_open": Started before current_shift (prior_history or earlier prose section) and is NOT resolved by the cutoff (even if updated during current_shift).
@@ -122,7 +124,8 @@ export class GeminiHandoverClient implements HandoverModelClient {
 
     let response;
     let lastError: unknown;
-    for (let attempt = 0; attempt < 2; attempt++) {
+    const retryDelaysMs = [1500, 3500, 6000];
+    for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
       try {
         response = await ai.models.generateContent({
           model: this.model,
@@ -138,9 +141,11 @@ export class GeminiHandoverClient implements HandoverModelClient {
       } catch (err) {
         lastError = err;
         const msg = err instanceof Error ? err.message : String(err);
-        const isTransient = /\b(429|500|502|503|504|overloaded|unavailable|rate|timeout)\b/i.test(msg);
-        if (attempt === 0 && isTransient) {
-          await new Promise((resolve) => setTimeout(resolve, 1500));
+        const isTransient = /\b(429|500|502|503|504|overloaded|unavailable|rate|quota|timeout)\b/i.test(
+          msg,
+        );
+        if (attempt < retryDelaysMs.length && isTransient) {
+          await new Promise((resolve) => setTimeout(resolve, retryDelaysMs[attempt]));
           continue;
         }
         throw err;

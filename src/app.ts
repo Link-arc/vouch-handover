@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -5,16 +6,19 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { GeminiHandoverClient } from './gemini.js';
 import { generateHandoverReport, HandoverGenerationError } from './handover.js';
 import { logStructured } from './logger.js';
-import type { HandoverModelClient } from './types.js';
+import type { HandoverModelClient, HandoverResponse } from './types.js';
 import { validateHandoverRequest } from './validation.js';
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(CURRENT_DIR, '..');
+const CACHE_TTL_MS = 5 * 60 * 1000;
+const MAX_CACHE_ENTRIES = 64;
 
 export interface CreateAppOptions {
   modelClient?: HandoverModelClient;
   publicDir?: string;
   dataDir?: string;
+  enableCache?: boolean;
 }
 
 export function createApp(options: CreateAppOptions = {}): express.Express {
@@ -22,6 +26,8 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
   const modelClient = options.modelClient ?? new GeminiHandoverClient();
   const publicDir = options.publicDir ?? path.join(PROJECT_ROOT, 'public');
   const dataDir = options.dataDir ?? path.join(PROJECT_ROOT, 'data');
+  const enableCache = options.enableCache ?? !options.modelClient;
+  const responseCache = new Map<string, { expiresAt: number; data: HandoverResponse }>();
 
   app.disable('x-powered-by');
 
@@ -125,7 +131,35 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
     }
 
     try {
+      const cacheKey = enableCache
+        ? crypto.createHash('sha256').update(JSON.stringify(validation.data)).digest('hex')
+        : null;
+
+      if (cacheKey) {
+        const cached = responseCache.get(cacheKey);
+        if (cached && cached.expiresAt > Date.now()) {
+          logStructured({
+            level: 'info',
+            event: 'handover_cache_hit',
+            hotel: `${validation.data.hotel.id} (${validation.data.hotel.name})`,
+            morningDate: validation.data.morningDate,
+            reason: 'served_from_memory_cache',
+          });
+          res.status(200).json(cached.data);
+          return;
+        }
+      }
+
       const handover = await generateHandoverReport(validation.data, modelClient);
+
+      if (cacheKey) {
+        if (responseCache.size >= MAX_CACHE_ENTRIES) {
+          const oldestKey = responseCache.keys().next().value;
+          if (oldestKey) responseCache.delete(oldestKey);
+        }
+        responseCache.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, data: handover });
+      }
+
       res.status(200).json(handover);
     } catch (err) {
       if (err instanceof HandoverGenerationError) {
@@ -173,3 +207,5 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
 
   return app;
 }
+
+export default createApp();

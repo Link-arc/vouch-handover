@@ -265,6 +265,67 @@ describe('handover pipeline & 100% grounding post-validation', () => {
     assert.equal(result.items[0].state, 'resolved_earlier');
   });
 
+  it('recovers open prior-night unresolved/pending events dropped by the model (recall guard)', async () => {
+    const mockClient: HandoverModelClient = {
+      async generateHandover() {
+        return {
+          items: [
+            {
+              text: 'Room 117 parcel held at front desk.',
+              priority: 'fyi',
+              state: 'new_tonight',
+              refs: ['evt_parcel'],
+            },
+          ],
+          warnings: [],
+        };
+      },
+    };
+
+    const req: HandoverRequest = {
+      hotel: { id: 'test-hotel', name: 'Test Hotel', timezone: '+08:00' },
+      events: [
+        {
+          id: 'evt_unwell',
+          timestamp: '2026-05-29T03:05:00+08:00',
+          room: '301',
+          guest: 'Mei Lin Chua',
+          description: 'Guest felt unwell, asked for medication.',
+          status: 'pending',
+        },
+        {
+          id: 'evt_breakfast',
+          timestamp: '2026-05-29T02:15:00+08:00',
+          room: null,
+          guest: null,
+          description: 'Guest angry about breakfast opening time.',
+          status: 'unresolved',
+        },
+        {
+          id: 'evt_parcel',
+          timestamp: '2026-05-30T05:15:00+08:00',
+          room: '117',
+          description: 'Holding a parcel at front desk.',
+          status: 'resolved',
+        },
+      ],
+      proseText: '',
+      morningDate: '2026-05-30',
+    };
+
+    const result = await generateHandoverReport(req, mockClient);
+    const allRefs = new Set(result.items.flatMap((i) => i.refs));
+
+    assert.equal(allRefs.has('evt_unwell'), true);
+    assert.equal(allRefs.has('evt_breakfast'), true);
+    assert.equal(allRefs.has('evt_parcel'), true);
+
+    const recoveredUnwell = result.items.find((i) => i.refs.includes('evt_unwell'));
+    assert.equal(recoveredUnwell?.state, 'still_open');
+    assert.equal(recoveredUnwell?.priority, 'pending');
+    assert.equal(result.sources.evt_unwell.text, 'Guest felt unwell, asked for medication.');
+  });
+
   it('throws HandoverGenerationError when model fails', async () => {
     const failingClient: HandoverModelClient = {
       async generateHandover() {
