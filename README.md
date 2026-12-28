@@ -28,9 +28,15 @@ npm test
 npm run build
 ```
 
+## Live Deployment
+
+- **Browser View:** https://vouch-handover-dusky.vercel.app
+- **API Endpoint:** `POST https://vouch-handover-dusky.vercel.app/handover`
+- **Health Check:** https://vouch-handover-dusky.vercel.app/health
+
 ## Sample `curl` Commands
 
-Replace `http://localhost:3000` with your deployed base URL.
+Replace the base URL with `http://localhost:3000` when testing locally.
 
 ### 1. Generate handover from sample data (`2026-05-30`)
 
@@ -40,7 +46,7 @@ const fs = require("fs");
 const e = JSON.parse(fs.readFileSync("data/events.json", "utf8"));
 const p = fs.readFileSync("data/night-logs.md", "utf8");
 console.log(JSON.stringify({ hotel: e.hotel, events: e.events, proseText: p, morningDate: "2026-05-30" }));
-' | curl -s -X POST http://localhost:3000/handover \
+' | curl -s -X POST https://vouch-handover-dusky.vercel.app/handover \
   -H "Content-Type: application/json" \
   --data-binary @-
 ```
@@ -48,7 +54,7 @@ console.log(JSON.stringify({ hotel: e.hotel, events: e.events, proseText: p, mor
 ### 2. Empty feed (`200 OK` with explicit warning)
 
 ```bash
-curl -s -X POST http://localhost:3000/handover \
+curl -s -X POST https://vouch-handover-dusky.vercel.app/handover \
   -H "Content-Type: application/json" \
   -d '{
     "hotel": { "id": "lumen-sg", "name": "Lumen Boutique Hotel", "timezone": "+08:00" },
@@ -61,7 +67,7 @@ curl -s -X POST http://localhost:3000/handover \
 ### 3. Invalid request (`400 Bad Request`)
 
 ```bash
-curl -i -X POST http://localhost:3000/handover \
+curl -i -X POST https://vouch-handover-dusky.vercel.app/handover \
   -H "Content-Type: application/json" \
   -d '{
     "hotel": { "id": "lumen-sg", "name": "Lumen Boutique Hotel", "timezone": "+08:00" },
